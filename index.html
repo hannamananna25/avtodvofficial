@@ -475,7 +475,6 @@
 <script>
   // === ЗАЩИТА: Глобальный перехват ошибок (включая нехватку памяти) ===
   window.addEventListener('error', function(e) {
-    // Если это критическая ошибка, показываем кнопку
     if (e.message && (e.message.includes('Script error') || e.message.includes('Out of memory') || e.message.includes('undefined'))) {
       const app = document.getElementById('app');
       if (app && !app.innerHTML.includes('Произошла небольшая ошибка')) {
@@ -1170,16 +1169,21 @@
     ).join('');
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
+    
+    // ИЗМЕНЕНИЕ: Добавлено сжатие &w=1000&output=webp для прокси wsrv.nl
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url);
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=1000&output=webp';
+      }
+      if (url.includes('wsrv.nl')) {
+        return url + '&w=1000&output=webp';
       }
       return url;
     });
+    
     if (photos.length === 0 && f.img) photos.push(f.img);
 
     const track = document.getElementById('m-track');
-    // ИЗМЕНЕНИЕ: добавлены loading="lazy" и decoding="async" для экономии памяти
     track.innerHTML = photos.map((p,i) =>
       `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" loading="lazy" decoding="async" onerror="this.style.display='none'">`
     ).join('');
@@ -1208,7 +1212,6 @@
   function closeModal() {
     document.getElementById('modal').classList.remove('open');
     document.body.style.overflow = '';
-    // ИЗМЕНЕНИЕ: очищаем память при закрытии
     const track = document.getElementById('m-track');
     if (track) track.innerHTML = '';
     const thumbs = document.getElementById('m-thumbs');
@@ -1314,7 +1317,6 @@
   });
 
   window.addEventListener('load', () => {
-    // Защита 2: Убираем метку, что страница обновилась
     sessionStorage.removeItem('sw_updated');
 
     const installBtn = document.getElementById('pwa-install-btn');
@@ -1345,7 +1347,6 @@
           installingWorker.onstatechange = () => {
             if (installingWorker.state === 'installed') {
               if (navigator.serviceWorker.controller) {
-                // Защита 3: Защита от бесконечной перезагрузки страницы
                 if (!sessionStorage.getItem('sw_updated')) {
                   sessionStorage.setItem('sw_updated', 'true');
                   showToast('Вышло обновление! Перезагрузка...');
@@ -1384,12 +1385,10 @@
     }
   })();
 
-  // ─── БЕСКОНЕЧНЫЙ СКРОЛЛ (С ЗАЩИТОЙ ПАМЯТИ) ──────────────────────────
   window.addEventListener('scroll', () => {
     if (window.scrollY > 0) {
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
         if (VISIBLE_COUNT < FILTERED.length) {
-          // Защита 4: Ограничиваем количество машин, чтобы iOS не крашился
           if (VISIBLE_COUNT < 300) {
             VISIBLE_COUNT += LOAD_STEP;
             renderList(false);
@@ -1402,7 +1401,6 @@
     }
   });
 
-  // ─── СВАЙП ВНИЗ ДЛЯ ОБНОВЛЕНИЯ ДАННЫХ ──────────────────────────
   let touchStartY = 0;
   let touchEndY = 0;
 
