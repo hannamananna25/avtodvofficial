@@ -473,8 +473,9 @@
 <div class="toast" id="toast"></div>
 
 <script>
-  // === ЗАЩИТА 1: Аварийная кнопка при фатальных ошибках iOS ===
+  // === ЗАЩИТА: Глобальный перехват ошибок (включая нехватку памяти) ===
   window.addEventListener('error', function(e) {
+    // Если это критическая ошибка, показываем кнопку
     if (e.message && (e.message.includes('Script error') || e.message.includes('Out of memory') || e.message.includes('undefined'))) {
       const app = document.getElementById('app');
       if (app && !app.innerHTML.includes('Произошла небольшая ошибка')) {
@@ -1178,8 +1179,9 @@
     if (photos.length === 0 && f.img) photos.push(f.img);
 
     const track = document.getElementById('m-track');
+    // ИЗМЕНЕНИЕ: добавлены loading="lazy" и decoding="async" для экономии памяти
     track.innerHTML = photos.map((p,i) =>
-      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" onerror="this.style.display='none'">`
+      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" loading="lazy" decoding="async" onerror="this.style.display='none'">`
     ).join('');
     track.style.transform = 'translateX(0)';
     window.__galleryIdx = 0;
@@ -1189,7 +1191,7 @@
     counter.textContent = photos.length > 1 ? `1 / ${photos.length}` : '';
 
     document.getElementById('m-thumbs').innerHTML = photos.map((p,i) =>
-      `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" onerror="this.style.display='none'">`
+      `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" loading="lazy" decoding="async" onerror="this.style.display='none'">`
     ).join('');
 
     document.querySelectorAll('#m-thumbs img').forEach(img => {
@@ -1206,6 +1208,12 @@
   function closeModal() {
     document.getElementById('modal').classList.remove('open');
     document.body.style.overflow = '';
+    // ИЗМЕНЕНИЕ: очищаем память при закрытии
+    const track = document.getElementById('m-track');
+    if (track) track.innerHTML = '';
+    const thumbs = document.getElementById('m-thumbs');
+    if (thumbs) thumbs.innerHTML = '';
+    window.__galleryPhotos = null;
   }
    function openAbout() {
     const m = document.getElementById('about-modal');
