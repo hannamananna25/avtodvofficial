@@ -1,5 +1,5 @@
 // Service Worker — минимальный, нужен для установки PWA
-const CACHE_NAME = 'avtodv-v1';
+const CACHE_NAME = 'avtodv-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './logo.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
