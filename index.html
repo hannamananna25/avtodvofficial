@@ -473,21 +473,8 @@
 <div class="toast" id="toast"></div>
 
 <script>
-  // === ЗАЩИТА: Глобальный перехват ошибок (включая нехватку памяти) ===
-  window.addEventListener('error', function(e) {
-    if (e.message && (e.message.includes('Script error') || e.message.includes('Out of memory') || e.message.includes('undefined'))) {
-      const app = document.getElementById('app');
-      if (app && !app.innerHTML.includes('Произошла небольшая ошибка')) {
-        app.innerHTML = `
-          <div class="empty" style="padding-top: 40px;">
-            <div style="font-size: 40px; margin-bottom: 15px;">😥</div>
-            <div style="font-weight: bold; margin-bottom: 10px;">Произошла небольшая ошибка</div>
-            <div style="font-size: 14px; color: #666; margin-bottom: 20px;">Пожалуйста, обновите страницу, чтобы продолжить.</div>
-            <button onclick="window.location.reload()" style="background: #99092C; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: 600;">Обновить</button>
-          </div>`;
-      }
-    }
-  });
+  // Убрал агрессивный обработчик ошибок, который скрывал приложение из-за мелких сбоев.
+  // Теперь приложение будет работать до последнего.
 
   const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQN1-3b6Tcjq5bzQkyGzoROXeLX9u-9Jr8_HT1K86HNA773B_xbbuRxzTLJ5OXENOOgUQHC2n0IHf2f/pub?gid=0&single=true&output=csv';
 
@@ -1317,7 +1304,7 @@
   });
 
   window.addEventListener('load', () => {
-    sessionStorage.removeItem('sw_updated');
+    // Убрал строчку sessionStorage.removeItem, которая вызывала циклы перезагрузки
 
     const installBtn = document.getElementById('pwa-install-btn');
     if (installBtn) installBtn.addEventListener('click', async () => {
@@ -1347,6 +1334,7 @@
           installingWorker.onstatechange = () => {
             if (installingWorker.state === 'installed') {
               if (navigator.serviceWorker.controller) {
+                // Защита от зацикливания обновлений
                 if (!sessionStorage.getItem('sw_updated')) {
                   sessionStorage.setItem('sw_updated', 'true');
                   showToast('Вышло обновление! Перезагрузка...');
