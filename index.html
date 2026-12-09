@@ -127,7 +127,8 @@
   .modal-top-title { font-size: 15px; font-weight: 600; }
 
   .gallery-main { width: 100%; aspect-ratio: 4/3; background: #eee; position: relative; overflow: hidden; touch-action: pan-y; }
-  .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; will-change: transform; }
+  /* Вернули как было, убрали лишнее */
+  .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; }
   .gallery-track img { min-width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
   .gallery-counter { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
   .gallery-thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; background: #fafafa; }
@@ -576,7 +577,6 @@
   }
 
   function applyFilters() {
-    // При любом изменении фильтров сбрасываем счетчик и очищаем список
     VISIBLE_COUNT = LOAD_STEP;
 
     FILTERED = CARS.filter(car => {
@@ -645,11 +645,10 @@
     else if (SORT === 'price-asc') FILTERED.sort((a,b) => fields(a).price - fields(b).price);
     else if (SORT === 'price-desc') FILTERED.sort((a,b) => fields(b).price - fields(a).price);
 
-    renderList(true); // Передаем true, чтобы полностью перерисовать список
+    renderList(true);
     updateButtons();
   }
 
-  // Функция рендера: если isNew = true, очищает список, иначе добавляет новые карточки
   function renderList(isNew = false) {
     const app = document.getElementById('app');
     document.getElementById('count').textContent = 'Найдено: ' + FILTERED.length;
@@ -689,7 +688,6 @@
         </div>`;
     }).join('');
 
-    // Добавляем новые карточки в конец списка
     app.insertAdjacentHTML('beforeend', html);
   }
 
@@ -837,15 +835,12 @@
 
     renderChips('ext-volume-chips', 'volumes', VOLUME_RANGES.map((r,i)=>({v:i,l:r.label})));
     renderChips('ext-fuel-chips', 'fuels', ['бензин','дизель','электро','гибрид'].map(v=>({v,l:v})));
-    
-    // Убран дубль коробок передач
     renderChips('ext-gearbox-chips', 'gearboxes', ['AT','MT','CVT','DCT'].map(v=>({v,l:v})));
     
     const PRESET_DRIVES = ['Передний привод','Задний привод','Полный привод'];
     const drivesSet = new Set([...PRESET_DRIVES, ...CARS.map(c=>fields(c).drive).filter(Boolean)]);
     renderChips('ext-drive-chips', 'drives', [...drivesSet].map(v=>({v,l:v})));
 
-    // Умная очистка кузова от дублей
     const PRESET_BODIES = ['SUV','sedan','hatchback','MPV','pickup','wagon','coupe','convertible'];
     const uniqueBodiesMap = new Map();
     PRESET_BODIES.forEach(b => uniqueBodiesMap.set(BODY_LABELS[b] || b, b));
@@ -1159,13 +1154,23 @@
     ).join('');
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
+    
+    // ИЗМЕНЕНИЕ: Добавлено сжатие для больших фото и миниатюр
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url);
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=800&output=webp';
       }
       return url;
     });
     if (photos.length === 0 && f.img) photos.push(f.img);
+
+    const thumbPhotos = rawPhotos.map(url => {
+      if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=150&output=webp';
+      }
+      return url;
+    });
+    if (thumbPhotos.length === 0 && f.img) thumbPhotos.push(f.img);
 
     const track = document.getElementById('m-track');
     track.innerHTML = photos.map((p,i) =>
@@ -1178,7 +1183,7 @@
     const counter = document.getElementById('m-counter');
     counter.textContent = photos.length > 1 ? `1 / ${photos.length}` : '';
 
-    document.getElementById('m-thumbs').innerHTML = photos.map((p,i) =>
+    document.getElementById('m-thumbs').innerHTML = thumbPhotos.map((p,i) =>
       `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" onerror="this.style.display='none'">`
     ).join('');
 
@@ -1324,8 +1329,8 @@
           installingWorker.onstatechange = () => {
             if (installingWorker.state === 'installed') {
               if (navigator.serviceWorker.controller) {
-                showToast('Вышло обновление! Перезагрузка...');
-                setTimeout(() => window.location.reload(), 1500);
+                // ИЗМЕНЕНИЕ: Убрали принудительную перезагрузку. Теперь обновление пройдет тихо.
+                console.log('Новая версия скачана. Она применится при следующем открытии.');
               }
             }
           };
@@ -1360,15 +1365,12 @@
   })();
 
   // ─── БЕСКОНЕЧНЫЙ СКРОЛЛ ──────────────────────────
-  // Когда пользователь докручивает до конца, подгружаем следующие 30 карточек
   window.addEventListener('scroll', () => {
-    // Проверяем, что мы не в самом верху (чтобы не конфликтовать с pull-to-refresh)
     if (window.scrollY > 0) {
-      // Если до конца страницы осталось меньше 400 пикселей
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
         if (VISIBLE_COUNT < FILTERED.length) {
           VISIBLE_COUNT += LOAD_STEP;
-          renderList(false); // false означает, что нужно добавить карточки, а не перерисовать всё
+          renderList(false); 
         }
       }
     }
