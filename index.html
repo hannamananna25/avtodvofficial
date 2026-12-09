@@ -127,8 +127,8 @@
   .modal-top-title { font-size: 15px; font-weight: 600; }
 
   .gallery-main { width: 100%; aspect-ratio: 4/3; background: #eee; position: relative; overflow: hidden; touch-action: pan-y; }
-  /* Убрали flex-трек, теперь тут просто одно изображение */
-  .gallery-main img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; transition: transform 0.1s ease-out; }
+  .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; will-change: transform; }
+  .gallery-track img { min-width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
   .gallery-counter { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
   .gallery-thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; background: #fafafa; }
   .gallery-thumbs::-webkit-scrollbar { display: none; }
@@ -352,8 +352,7 @@
     <div class="modal-top-title" id="m-top-title"></div>
   </div>
   <div class="gallery-main" id="gallery-main">
-    <!-- Тут теперь только одно фото -->
-    <img id="m-current-img" src="" alt="">
+    <div class="gallery-track" id="m-track"></div>
     <div class="gallery-counter" id="m-counter"></div>
   </div>
   <div class="gallery-thumbs" id="m-thumbs"></div>
@@ -498,6 +497,7 @@
   let SHEET_TYPE = null;
   let TMP = {};
   
+  // Переменные для плавной загрузки
   let VISIBLE_COUNT = 30;
   const LOAD_STEP = 30;
 
@@ -576,6 +576,7 @@
   }
 
   function applyFilters() {
+    // При любом изменении фильтров сбрасываем счетчик и очищаем список
     VISIBLE_COUNT = LOAD_STEP;
 
     FILTERED = CARS.filter(car => {
@@ -644,10 +645,11 @@
     else if (SORT === 'price-asc') FILTERED.sort((a,b) => fields(a).price - fields(b).price);
     else if (SORT === 'price-desc') FILTERED.sort((a,b) => fields(b).price - fields(a).price);
 
-    renderList(true);
+    renderList(true); // Передаем true, чтобы полностью перерисовать список
     updateButtons();
   }
 
+  // Функция рендера: если isNew = true, очищает список, иначе добавляет новые карточки
   function renderList(isNew = false) {
     const app = document.getElementById('app');
     document.getElementById('count').textContent = 'Найдено: ' + FILTERED.length;
@@ -687,6 +689,7 @@
         </div>`;
     }).join('');
 
+    // Добавляем новые карточки в конец списка
     app.insertAdjacentHTML('beforeend', html);
   }
 
@@ -834,12 +837,15 @@
 
     renderChips('ext-volume-chips', 'volumes', VOLUME_RANGES.map((r,i)=>({v:i,l:r.label})));
     renderChips('ext-fuel-chips', 'fuels', ['бензин','дизель','электро','гибрид'].map(v=>({v,l:v})));
+    
+    // Убран дубль коробок передач
     renderChips('ext-gearbox-chips', 'gearboxes', ['AT','MT','CVT','DCT'].map(v=>({v,l:v})));
     
     const PRESET_DRIVES = ['Передний привод','Задний привод','Полный привод'];
     const drivesSet = new Set([...PRESET_DRIVES, ...CARS.map(c=>fields(c).drive).filter(Boolean)]);
     renderChips('ext-drive-chips', 'drives', [...drivesSet].map(v=>({v,l:v})));
 
+    // Умная очистка кузова от дублей
     const PRESET_BODIES = ['SUV','sedan','hatchback','MPV','pickup','wagon','coupe','convertible'];
     const uniqueBodiesMap = new Map();
     PRESET_BODIES.forEach(b => uniqueBodiesMap.set(BODY_LABELS[b] || b, b));
@@ -931,22 +937,24 @@
     document.body.style.overflow = '';
   }
 
-  function goToPhoto(idx) {
-    const photos = window.__galleryPhotos || [];
-    if (idx < 0 || idx >= photos.length) return;
-    window.__galleryIdx = idx;
-    
-    // Меняем src у единственной картинки
-    const imgEl = document.getElementById('m-current-img');
-    if (imgEl) {
-        imgEl.src = photos[idx];
-        imgEl.style.transform = ''; // сброс зума
-        imgEl.style.transformOrigin = '';
-        imgEl.dataset.scale = '1';
-        imgEl.dataset.tx = '0';
-        imgEl.dataset.ty = '0';
-    }
+  function resetGalleryZoom() {
+    document.querySelectorAll('#m-track img').forEach(img => {
+      img.style.transition = 'none';
+      img.style.transform = '';
+      img.style.transformOrigin = '';
+      img.dataset.scale = '1';
+      img.dataset.tx = '0';
+      img.dataset.ty = '0';
+    });
+  }
 
+  function goToPhoto(idx) {
+    const track = document.getElementById('m-track');
+    const photos = window.__galleryPhotos || [];
+    if (!track || idx < 0 || idx >= photos.length) return;
+    resetGalleryZoom();
+    window.__galleryIdx = idx;
+    track.style.transform = `translateX(-${idx * 100}%)`;
     document.querySelectorAll('#m-thumbs img').forEach((i, k) => {
       i.classList.toggle('active', k === idx);
     });
@@ -956,7 +964,6 @@
     if (activeThumb) activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
-  // Безопасный зум для ОДНОЙ картинки
   function initGalleryTouch() {
     const el = document.getElementById('gallery-main');
     if (!el || el.dataset.touchInit) return;
@@ -966,11 +973,15 @@
     let isDragging = false, isHorizontal = null;
     let pinchMode = false, startDist = 0, startScale = 1;
     let panMode = false, panStartX = 0, panStartY = 0, panTx = 0, panTy = 0;
+    let lastTapTime = 0;
 
-    const getImg = () => document.getElementById('m-current-img');
-    const getScale = img => parseFloat(img.dataset.scale || '1');
-    const getTx = img => parseFloat(img.dataset.tx || '0');
-    const getTy = img => parseFloat(img.dataset.ty || '0');
+    const getImg = () => {
+      const idx = window.__galleryIdx || 0;
+      return document.querySelector(`#m-track img[data-idx="${idx}"]`);
+    };
+    const getScale = img => parseFloat(img?.dataset.scale || '1');
+    const getTx = img => parseFloat(img?.dataset.tx || '0');
+    const getTy = img => parseFloat(img?.dataset.ty || '0');
     const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
     const setTransform = (img, scale, tx, ty, animate) => {
@@ -1017,8 +1028,7 @@
         const img = getImg(); if (!img) return;
         const d = dist(e.touches[0], e.touches[1]);
         let ns = startScale * (d / startDist);
-        // Ограничение зума до 3х
-        ns = Math.max(1, Math.min(3, ns));
+        ns = Math.max(1, Math.min(5, ns));
         setTransform(img, ns, getTx(img), getTy(img), false);
         return;
       }
@@ -1061,6 +1071,23 @@
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
 
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        const now = Date.now();
+        if (now - lastTapTime < 300) {
+          const img = getImg();
+          if (img) {
+            const rect = el.getBoundingClientRect();
+            const cx = touch.clientX - rect.left;
+            const cy = touch.clientY - rect.top;
+            img.style.transformOrigin = `${cx}px ${cy}px`;
+            setTransform(img, 2.5, 0, 0, true);
+          }
+          lastTapTime = 0;
+          return;
+        }
+        lastTapTime = now;
+        return;
+      }
       if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
       const idx = window.__galleryIdx || 0;
       if (dx < 0) goToPhoto(idx + 1); else goToPhoto(idx - 1);
@@ -1132,40 +1159,26 @@
     ).join('');
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
-    
-    // Сжатие фото
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=1000&output=webp';
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url);
       }
       return url;
     });
     if (photos.length === 0 && f.img) photos.push(f.img);
 
-    const thumbPhotos = rawPhotos.map(url => {
-      if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=150&output=webp';
-      }
-      return url;
-    });
-    if (thumbPhotos.length === 0 && f.img) thumbPhotos.push(f.img);
-
-    // ЗАГРУЖАЕМ ТОЛЬКО ПЕРВОЕ ФОТО
-    const imgEl = document.getElementById('m-current-img');
-    imgEl.src = photos[0];
-    imgEl.style.transform = '';
-    imgEl.style.transformOrigin = '';
-    imgEl.dataset.scale = '1';
-    imgEl.dataset.tx = '0';
-    imgEl.dataset.ty = '0';
-    
+    const track = document.getElementById('m-track');
+    track.innerHTML = photos.map((p,i) =>
+      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" onerror="this.style.display='none'">`
+    ).join('');
+    track.style.transform = 'translateX(0)';
     window.__galleryIdx = 0;
     window.__galleryPhotos = photos;
 
     const counter = document.getElementById('m-counter');
     counter.textContent = photos.length > 1 ? `1 / ${photos.length}` : '';
 
-    document.getElementById('m-thumbs').innerHTML = thumbPhotos.map((p,i) =>
+    document.getElementById('m-thumbs').innerHTML = photos.map((p,i) =>
       `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" onerror="this.style.display='none'">`
     ).join('');
 
@@ -1183,12 +1196,6 @@
   function closeModal() {
     document.getElementById('modal').classList.remove('open');
     document.body.style.overflow = '';
-    // Очищаем память
-    const imgEl = document.getElementById('m-current-img');
-    if (imgEl) imgEl.src = '';
-    const thumbs = document.getElementById('m-thumbs');
-    if (thumbs) thumbs.innerHTML = '';
-    window.__galleryPhotos = null;
   }
    function openAbout() {
     const m = document.getElementById('about-modal');
@@ -1317,7 +1324,8 @@
           installingWorker.onstatechange = () => {
             if (installingWorker.state === 'installed') {
               if (navigator.serviceWorker.controller) {
-                console.log('Обновление готово. Применится при следующем запуске.');
+                showToast('Вышло обновление! Перезагрузка...');
+                setTimeout(() => window.location.reload(), 1500);
               }
             }
           };
@@ -1351,17 +1359,22 @@
     }
   })();
 
+  // ─── БЕСКОНЕЧНЫЙ СКРОЛЛ ──────────────────────────
+  // Когда пользователь докручивает до конца, подгружаем следующие 30 карточек
   window.addEventListener('scroll', () => {
+    // Проверяем, что мы не в самом верху (чтобы не конфликтовать с pull-to-refresh)
     if (window.scrollY > 0) {
+      // Если до конца страницы осталось меньше 400 пикселей
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
         if (VISIBLE_COUNT < FILTERED.length) {
           VISIBLE_COUNT += LOAD_STEP;
-          renderList(false);
+          renderList(false); // false означает, что нужно добавить карточки, а не перерисовать всё
         }
       }
     }
   });
 
+  // ─── СВАЙП ВНИЗ ДЛЯ ОБНОВЛЕНИЯ ДАННЫХ ──────────────────────────
   let touchStartY = 0;
   let touchEndY = 0;
 
