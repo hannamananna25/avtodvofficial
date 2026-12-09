@@ -127,7 +127,8 @@
   .modal-top-title { font-size: 15px; font-weight: 600; }
 
   .gallery-main { width: 100%; aspect-ratio: 4/3; background: #eee; position: relative; overflow: hidden; touch-action: pan-y; }
-  .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; will-change: transform; }
+  /* Убрали will-change, так как он забивал память iPhone */
+  .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; }
   .gallery-track img { min-width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
   .gallery-counter { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
   .gallery-thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; background: #fafafa; }
@@ -473,9 +474,6 @@
 <div class="toast" id="toast"></div>
 
 <script>
-  // Убрал агрессивный обработчик ошибок, который скрывал приложение из-за мелких сбоев.
-  // Теперь приложение будет работать до последнего.
-
   const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQN1-3b6Tcjq5bzQkyGzoROXeLX9u-9Jr8_HT1K86HNA773B_xbbuRxzTLJ5OXENOOgUQHC2n0IHf2f/pub?gid=0&single=true&output=csv';
 
   const MANAGER_WA  = '79841567357';
@@ -500,7 +498,6 @@
   let SHEET_TYPE = null;
   let TMP = {};
   
-  // Переменные для плавной загрузки
   let VISIBLE_COUNT = 30;
   const LOAD_STEP = 30;
 
@@ -961,6 +958,7 @@
     if (activeThumb) activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
+  // Оптимизированный зум, который не вешает iPhone
   function initGalleryTouch() {
     const el = document.getElementById('gallery-main');
     if (!el || el.dataset.touchInit) return;
@@ -1025,8 +1023,8 @@
         const img = getImg(); if (!img) return;
         const d = dist(e.touches[0], e.touches[1]);
         let ns = startScale * (d / startDist);
-        // ИЗМЕНЕНИЕ: Ограничили максимальный зум до 2.5 вместо 5, чтобы спасти память
-        ns = Math.max(1, Math.min(2.5, ns));
+        // Ограничиваем зум до 3x, чтобы не перегружать память
+        ns = Math.max(1, Math.min(3, ns));
         setTransform(img, ns, getTx(img), getTy(img), false);
         return;
       }
@@ -1158,20 +1156,18 @@
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
     
-    // Основные фото - 1000px для галереи
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=1000&output=webp';
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=800&output=webp';
       }
       if (url.includes('wsrv.nl')) {
-        return url + '&w=1000&output=webp';
+        return url + '&w=800&output=webp';
       }
       return url;
     });
     
     if (photos.length === 0 && f.img) photos.push(f.img);
 
-    // ИЗМЕНЕНИЕ: Миниатюры - 150px. Это в 40 раз меньше веса!
     const thumbPhotos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
         return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=150&output=webp';
@@ -1185,7 +1181,7 @@
 
     const track = document.getElementById('m-track');
     track.innerHTML = photos.map((p,i) =>
-      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" loading="lazy" decoding="async" onerror="this.style.display='none'">`
+      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" loading="eager" decoding="async" onerror="this.style.display='none'">`
     ).join('');
     track.style.transform = 'translateX(0)';
     window.__galleryIdx = 0;
@@ -1195,7 +1191,7 @@
     counter.textContent = photos.length > 1 ? `1 / ${photos.length}` : '';
 
     document.getElementById('m-thumbs').innerHTML = thumbPhotos.map((p,i) =>
-      `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" loading="lazy" decoding="async" onerror="this.style.display='none'">`
+      `<img src="${esc(p)}" class="${i===0?'active':''}" data-idx="${i}" loading="eager" decoding="async" onerror="this.style.display='none'">`
     ).join('');
 
     document.querySelectorAll('#m-thumbs img').forEach(img => {
@@ -1341,18 +1337,7 @@
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').then(reg => {
         reg.onupdatefound = () => {
-          const installingWorker = reg.installing;
-          installingWorker.onstatechange = () => {
-            if (installingWorker.state === 'installed') {
-              if (navigator.serviceWorker.controller) {
-                if (!sessionStorage.getItem('sw_updated')) {
-                  sessionStorage.setItem('sw_updated', 'true');
-                  showToast('Вышло обновление! Перезагрузка...');
-                  setTimeout(() => window.location.reload(), 1500);
-                }
-              }
-            }
-          };
+          console.log('Service Worker: обнаружено обновление');
         };
       }).catch(err => {
         console.warn('SW не зарегистрирован:', err);
@@ -1387,13 +1372,8 @@
     if (window.scrollY > 0) {
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
         if (VISIBLE_COUNT < FILTERED.length) {
-          if (VISIBLE_COUNT < 300) {
-            VISIBLE_COUNT += LOAD_STEP;
-            renderList(false);
-          } else if (VISIBLE_COUNT === 300) {
-            VISIBLE_COUNT += 1;
-            document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="empty" style="padding: 20px;">Показаны первые 300 авто. Уточните поиск, чтобы увидеть остальные.</div>');
-          }
+          VISIBLE_COUNT += LOAD_STEP;
+          renderList(false);
         }
       }
     }
