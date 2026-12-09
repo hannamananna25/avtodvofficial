@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avtodv-v4';
+const CACHE_NAME = 'avtodv-v5';
 const ASSETS = ['./', './index.html', './manifest.json', './logo.png', './icon-192.png'];
 
 self.addEventListener('install', e => {
