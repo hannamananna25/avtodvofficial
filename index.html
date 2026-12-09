@@ -127,7 +127,7 @@
   .modal-top-title { font-size: 15px; font-weight: 600; }
 
   .gallery-main { width: 100%; aspect-ratio: 4/3; background: #eee; position: relative; overflow: hidden; touch-action: pan-y; }
-  .gallery-main img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; transition: transform 0.1s ease-out; }
+  .gallery-main img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
   .gallery-counter { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
   .gallery-thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; background: #fafafa; }
   .gallery-thumbs::-webkit-scrollbar { display: none; }
@@ -496,11 +496,9 @@
   let SHEET_TYPE = null;
   let TMP = {};
   
-  // БЕСКОНЕЧНЫЙ СКРОЛЛ
   let VISIBLE_COUNT = 30;
   const LOAD_STEP = 30;
 
-  // КЭШ ДЛЯ ФИЛЬТРОВ (чтобы не напрягать телефон)
   let FILTER_CACHE = {
       brands: [],
       brandCounts: {},
@@ -580,7 +578,6 @@
     };
   }
 
-  // Строим кэш один раз при загрузке
   function buildFilterCache() {
       let bSet = new Set(), ySet = new Set(), dSet = new Set(), cSet = new Set(), bodySet = new Set();
       let maxP = 1000000;
@@ -770,7 +767,6 @@
   }
 
    function openBrands() {
-    // Берем из кэша!
     const totalAll = CARS.length;
 
     const html = `
@@ -805,7 +801,6 @@
   }
 
   function openPrice() {
-    // Берем из кэша!
     const max = FILTER_CACHE.maxPrice;
     const cur = F.priceMax || max;
     const html = `
@@ -840,7 +835,6 @@
   }
 
   function openExtended() {
-    // Берем из кэша, телефон не зависает!
     const brandSel = document.getElementById('ext-brand');
     brandSel.innerHTML = '<option value="">Все марки</option>' +
       FILTER_CACHE.brands.map(b => `<option value="${esc(b)}" ${F.brand===b?'selected':''}>${esc(b)}</option>`).join('');
@@ -963,7 +957,11 @@
     
     const imgEl = document.getElementById('m-current-img');
     if (imgEl) {
-        imgEl.src = photos[idx];
+        // ОЧИЩАЕМ ПАМЯТЬ ПЕРЕД ЗАГРУЗКОЙ НОВОГО ФОТО
+        imgEl.src = '';
+        setTimeout(() => {
+            imgEl.src = photos[idx];
+        }, 50);
         imgEl.style.transform = '';
         imgEl.style.transformOrigin = '';
         imgEl.dataset.scale = '1';
@@ -980,116 +978,37 @@
     if (activeThumb) activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
+  // УПРОЩЕННЫЙ СВАЙП: БЕЗ preventDefault ВО ВРЕМЯ ДВИЖЕНИЯ
   function initGalleryTouch() {
     const el = document.getElementById('gallery-main');
     if (!el || el.dataset.touchInit) return;
     el.dataset.touchInit = '1';
 
-    let startX = 0, startY = 0;
-    let isDragging = false, isHorizontal = null;
-    let pinchMode = false, startDist = 0, startScale = 1;
-    let panMode = false, panStartX = 0, panStartY = 0, panTx = 0, panTy = 0;
-
-    const getImg = () => document.getElementById('m-current-img');
-    const getScale = img => parseFloat(img.dataset.scale || '1');
-    const getTx = img => parseFloat(img.dataset.tx || '0');
-    const getTy = img => parseFloat(img.dataset.ty || '0');
-    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-
-    const setTransform = (img, scale, tx, ty, animate) => {
-      img.style.transition = animate ? 'transform .2s ease-out' : 'none';
-      if (scale === 1 && tx === 0 && ty === 0) img.style.transform = '';
-      else img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-      img.dataset.scale = String(scale);
-      img.dataset.tx = String(tx);
-      img.dataset.ty = String(ty);
-    };
+    let startX = 0;
+    let startY = 0;
 
     el.addEventListener('touchstart', e => {
-      if (e.touches.length === 2) {
-        pinchMode = true; isDragging = false; panMode = false;
-        const img = getImg(); if (!img) return;
-        startDist = dist(e.touches[0], e.touches[1]);
-        startScale = getScale(img);
-        const rect = el.getBoundingClientRect();
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
-        const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-        img.style.transformOrigin = `${cx}px ${cy}px`;
-        img.style.transition = 'none';
-        return;
-      }
       if (e.touches.length === 1) {
-        const img = getImg();
-        const scale = getScale(img);
-        if (scale > 1) {
-          panMode = true;
-          panStartX = e.touches[0].clientX;
-          panStartY = e.touches[0].clientY;
-          panTx = getTx(img); panTy = getTy(img);
-          return;
-        }
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
-        isDragging = true; isHorizontal = null;
       }
     }, { passive: true });
 
-    el.addEventListener('touchmove', e => {
-      if (pinchMode && e.touches.length === 2) {
-        e.preventDefault();
-        const img = getImg(); if (!img) return;
-        const d = dist(e.touches[0], e.touches[1]);
-        let ns = startScale * (d / startDist);
-        ns = Math.max(1, Math.min(3, ns));
-        setTransform(img, ns, getTx(img), getTy(img), false);
-        return;
-      }
-      if (panMode && e.touches.length === 1) {
-        e.preventDefault();
-        const img = getImg(); if (!img) return;
-        const dx = e.touches[0].clientX - panStartX;
-        const dy = e.touches[0].clientY - panStartY;
-        setTransform(img, getScale(img), panTx + dx, panTy + dy, false);
-        return;
-      }
-      if (isDragging && e.touches.length === 1) {
-        const dx = e.touches[0].clientX - startX;
-        const dy = e.touches[0].clientY - startY;
-        if (isHorizontal === null) isHorizontal = Math.abs(dx) > Math.abs(dy);
-        if (isHorizontal) e.preventDefault();
-      }
-    }, { passive: false });
+    el.addEventListener('touchend', e => {
+      if (e.changedTouches.length === 1) {
+        let endX = e.changedTouches[0].clientX;
+        let endY = e.changedTouches[0].clientY;
+        let dx = endX - startX;
+        let dy = endY - startY;
 
-    const finish = e => {
-      if (pinchMode) {
-        if (e.touches.length >= 2) return;
-        pinchMode = false;
-        const img = getImg(); if (!img) return;
-        const scale = getScale(img);
-        if (scale < 1.05) setTransform(img, 1, 0, 0, true);
-        else if (e.touches.length === 1) {
-          panMode = true;
-          panStartX = e.touches[0].clientX;
-          panStartY = e.touches[0].clientY;
-          panTx = getTx(img); panTy = getTy(img);
+        // Если свайп больше 50px по горизонтали и больше, чем по вертикали
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+          const idx = window.__galleryIdx || 0;
+          if (dx < 0) goToPhoto(idx + 1); // Свайп влево - следующее фото
+          else goToPhoto(idx - 1);       // Свайп вправо - предыдущее фото
         }
-        return;
       }
-      if (panMode) { if (e.touches.length > 0) return; panMode = false; return; }
-      if (!isDragging) return;
-      if (e.touches.length > 0) return;
-      isDragging = false;
-      const touch = e.changedTouches[0];
-      const dx = touch.clientX - startX;
-      const dy = touch.clientY - startY;
-
-      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
-      const idx = window.__galleryIdx || 0;
-      if (dx < 0) goToPhoto(idx + 1); else goToPhoto(idx - 1);
-    };
-
-    el.addEventListener('touchend', finish, { passive: true });
-    el.addEventListener('touchcancel', finish, { passive: true });
+    }, { passive: true });
   }
 
   let toastTimer = null;
@@ -1155,9 +1074,10 @@
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
     
+    // УМЕНЬШИЛИ РАЗМЕР ДО 800px (вместо 1000)
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
-        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=1000&output=webp';
+        return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=800&output=webp';
       }
       return url;
     });
@@ -1355,7 +1275,6 @@
       const text = await res.text();
       CARS = parseCSV(text).slice(1).filter(r => r[0] && r[1]);
       
-      // СТРОИМ КЭШ ОДИН РАЗ ПРИ ЗАГРУЗКЕ
       buildFilterCache();
       
       applyFilters();
@@ -1374,7 +1293,6 @@
     }
   })();
 
-  // БЕСКОНЕЧНЫЙ СКРОЛЛ БЕЗ ОГРАНИЧЕНИЙ
   window.addEventListener('scroll', () => {
     if (window.scrollY > 0) {
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
@@ -1413,7 +1331,7 @@
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const text = await res.text();
           CARS = parseCSV(text).slice(1).filter(r => r[0] && r[1]);
-          buildFilterCache(); // Пересчет кэша при обновлении
+          buildFilterCache();
           applyFilters();
           showToast('Данные обновлены');
       } catch (e) {
