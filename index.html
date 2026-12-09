@@ -127,7 +127,6 @@
   .modal-top-title { font-size: 15px; font-weight: 600; }
 
   .gallery-main { width: 100%; aspect-ratio: 4/3; background: #eee; position: relative; overflow: hidden; touch-action: pan-y; }
-  /* Вернули как было, убрали лишнее */
   .gallery-track { display: flex; height: 100%; transition: transform .25s ease-out; }
   .gallery-track img { min-width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
   .gallery-counter { position: absolute; right: 12px; bottom: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
@@ -498,7 +497,6 @@
   let SHEET_TYPE = null;
   let TMP = {};
   
-  // Переменные для плавной загрузки
   let VISIBLE_COUNT = 30;
   const LOAD_STEP = 30;
 
@@ -933,21 +931,13 @@
   }
 
   function resetGalleryZoom() {
-    document.querySelectorAll('#m-track img').forEach(img => {
-      img.style.transition = 'none';
-      img.style.transform = '';
-      img.style.transformOrigin = '';
-      img.dataset.scale = '1';
-      img.dataset.tx = '0';
-      img.dataset.ty = '0';
-    });
+    // Оставлено пустым, так как зум отключен
   }
 
   function goToPhoto(idx) {
     const track = document.getElementById('m-track');
     const photos = window.__galleryPhotos || [];
     if (!track || idx < 0 || idx >= photos.length) return;
-    resetGalleryZoom();
     window.__galleryIdx = idx;
     track.style.transform = `translateX(-${idx * 100}%)`;
     document.querySelectorAll('#m-thumbs img').forEach((i, k) => {
@@ -959,6 +949,7 @@
     if (activeThumb) activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
+  // Упрощенный initGalleryTouch: ТОЛЬКО СВАЙП, БЕЗ ЗУМА
   function initGalleryTouch() {
     const el = document.getElementById('gallery-main');
     if (!el || el.dataset.touchInit) return;
@@ -966,51 +957,9 @@
 
     let startX = 0, startY = 0;
     let isDragging = false, isHorizontal = null;
-    let pinchMode = false, startDist = 0, startScale = 1;
-    let panMode = false, panStartX = 0, panStartY = 0, panTx = 0, panTy = 0;
-    let lastTapTime = 0;
-
-    const getImg = () => {
-      const idx = window.__galleryIdx || 0;
-      return document.querySelector(`#m-track img[data-idx="${idx}"]`);
-    };
-    const getScale = img => parseFloat(img?.dataset.scale || '1');
-    const getTx = img => parseFloat(img?.dataset.tx || '0');
-    const getTy = img => parseFloat(img?.dataset.ty || '0');
-    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-
-    const setTransform = (img, scale, tx, ty, animate) => {
-      img.style.transition = animate ? 'transform .2s ease-out' : 'none';
-      if (scale === 1 && tx === 0 && ty === 0) img.style.transform = '';
-      else img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-      img.dataset.scale = String(scale);
-      img.dataset.tx = String(tx);
-      img.dataset.ty = String(ty);
-    };
 
     el.addEventListener('touchstart', e => {
-      if (e.touches.length === 2) {
-        pinchMode = true; isDragging = false; panMode = false;
-        const img = getImg(); if (!img) return;
-        startDist = dist(e.touches[0], e.touches[1]);
-        startScale = getScale(img);
-        const rect = el.getBoundingClientRect();
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
-        const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-        img.style.transformOrigin = `${cx}px ${cy}px`;
-        img.style.transition = 'none';
-        return;
-      }
       if (e.touches.length === 1) {
-        const img = getImg();
-        const scale = getScale(img);
-        if (scale > 1) {
-          panMode = true;
-          panStartX = e.touches[0].clientX;
-          panStartY = e.touches[0].clientY;
-          panTx = getTx(img); panTy = getTy(img);
-          return;
-        }
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
         isDragging = true; isHorizontal = null;
@@ -1018,23 +967,6 @@
     }, { passive: true });
 
     el.addEventListener('touchmove', e => {
-      if (pinchMode && e.touches.length === 2) {
-        e.preventDefault();
-        const img = getImg(); if (!img) return;
-        const d = dist(e.touches[0], e.touches[1]);
-        let ns = startScale * (d / startDist);
-        ns = Math.max(1, Math.min(5, ns));
-        setTransform(img, ns, getTx(img), getTy(img), false);
-        return;
-      }
-      if (panMode && e.touches.length === 1) {
-        e.preventDefault();
-        const img = getImg(); if (!img) return;
-        const dx = e.touches[0].clientX - panStartX;
-        const dy = e.touches[0].clientY - panStartY;
-        setTransform(img, getScale(img), panTx + dx, panTy + dy, false);
-        return;
-      }
       if (isDragging && e.touches.length === 1) {
         const dx = e.touches[0].clientX - startX;
         const dy = e.touches[0].clientY - startY;
@@ -1044,21 +976,6 @@
     }, { passive: false });
 
     const finish = e => {
-      if (pinchMode) {
-        if (e.touches.length >= 2) return;
-        pinchMode = false;
-        const img = getImg(); if (!img) return;
-        const scale = getScale(img);
-        if (scale < 1.05) setTransform(img, 1, 0, 0, true);
-        else if (e.touches.length === 1) {
-          panMode = true;
-          panStartX = e.touches[0].clientX;
-          panStartY = e.touches[0].clientY;
-          panTx = getTx(img); panTy = getTy(img);
-        }
-        return;
-      }
-      if (panMode) { if (e.touches.length > 0) return; panMode = false; return; }
       if (!isDragging) return;
       if (e.touches.length > 0) return;
       isDragging = false;
@@ -1066,23 +983,6 @@
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
 
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
-        const now = Date.now();
-        if (now - lastTapTime < 300) {
-          const img = getImg();
-          if (img) {
-            const rect = el.getBoundingClientRect();
-            const cx = touch.clientX - rect.left;
-            const cy = touch.clientY - rect.top;
-            img.style.transformOrigin = `${cx}px ${cy}px`;
-            setTransform(img, 2.5, 0, 0, true);
-          }
-          lastTapTime = 0;
-          return;
-        }
-        lastTapTime = now;
-        return;
-      }
       if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
       const idx = window.__galleryIdx || 0;
       if (dx < 0) goToPhoto(idx + 1); else goToPhoto(idx - 1);
@@ -1155,7 +1055,7 @@
 
     const rawPhotos = (f.allPhotos || '').split(',').map(s => s.trim()).filter(Boolean);
     
-    // ИЗМЕНЕНИЕ: Добавлено сжатие для больших фото и миниатюр
+    // Сжатие фото и миниатюр
     const photos = rawPhotos.map(url => {
       if (url.includes('autoimg.cn') && !url.includes('wsrv.nl')) {
         return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=800&output=webp';
@@ -1174,7 +1074,7 @@
 
     const track = document.getElementById('m-track');
     track.innerHTML = photos.map((p,i) =>
-      `<img src="${esc(p)}" data-idx="${i}" data-scale="1" data-tx="0" data-ty="0" onerror="this.style.display='none'">`
+      `<img src="${esc(p)}" data-idx="${i}" onerror="this.style.display='none'">`
     ).join('');
     track.style.transform = 'translateX(0)';
     window.__galleryIdx = 0;
@@ -1329,8 +1229,8 @@
           installingWorker.onstatechange = () => {
             if (installingWorker.state === 'installed') {
               if (navigator.serviceWorker.controller) {
-                // ИЗМЕНЕНИЕ: Убрали принудительную перезагрузку. Теперь обновление пройдет тихо.
-                console.log('Новая версия скачана. Она применится при следующем открытии.');
+                // Убрана принудительная перезагрузка
+                console.log('Скачано обновление. Применится при следующем открытии.');
               }
             }
           };
@@ -1364,19 +1264,17 @@
     }
   })();
 
-  // ─── БЕСКОНЕЧНЫЙ СКРОЛЛ ──────────────────────────
   window.addEventListener('scroll', () => {
     if (window.scrollY > 0) {
       if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 400) {
         if (VISIBLE_COUNT < FILTERED.length) {
           VISIBLE_COUNT += LOAD_STEP;
-          renderList(false); 
+          renderList(false);
         }
       }
     }
   });
 
-  // ─── СВАЙП ВНИЗ ДЛЯ ОБНОВЛЕНИЯ ДАННЫХ ──────────────────────────
   let touchStartY = 0;
   let touchEndY = 0;
 
